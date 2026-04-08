@@ -1,0 +1,1454 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>AdaptOS — Adaptive Resource Allocation Engine</title>
+<link href="https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Orbitron:wght@400;700;900&family=Rajdhani:wght@300;400;600&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #030810;
+    --panel: #060f1e;
+    --panel2: #081425;
+    --border: #0d2a4a;
+    --accent: #00d4ff;
+    --accent2: #00ff9d;
+    --accent3: #ff6b35;
+    --accent4: #bd00ff;
+    --warn: #ffb800;
+    --danger: #ff2d55;
+    --text: #c8dff0;
+    --text-dim: #4a7a9b;
+    --grid: rgba(0,212,255,0.04);
+    --glow: 0 0 20px rgba(0,212,255,0.3);
+    --glow2: 0 0 20px rgba(0,255,157,0.3);
+  }
+
+  * { margin:0; padding:0; box-sizing:border-box; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+    min-height: 100vh;
+    overflow-x: hidden;
+    background-image:
+      linear-gradient(var(--grid) 1px, transparent 1px),
+      linear-gradient(90deg, var(--grid) 1px, transparent 1px);
+    background-size: 40px 40px;
+  }
+
+  /* Scanline overlay */
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background: repeating-linear-gradient(
+      0deg,
+      transparent,
+      transparent 2px,
+      rgba(0,0,0,0.08) 2px,
+      rgba(0,0,0,0.08) 4px
+    );
+    pointer-events: none;
+    z-index: 999;
+  }
+
+  /* HEADER */
+  header {
+    border-bottom: 1px solid var(--border);
+    padding: 14px 28px;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    background: rgba(6,15,30,0.95);
+    backdrop-filter: blur(10px);
+    position: sticky;
+    top: 0;
+    z-index: 100;
+  }
+
+  .logo {
+    font-family: 'Orbitron', monospace;
+    font-weight: 900;
+    font-size: 1.4rem;
+    color: var(--accent);
+    text-shadow: var(--glow);
+    letter-spacing: 2px;
+  }
+
+  .logo span { color: var(--accent2); }
+
+  .header-stats {
+    display: flex;
+    gap: 28px;
+    align-items: center;
+  }
+
+  .hstat {
+    text-align: center;
+  }
+
+  .hstat-label {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 2px;
+    text-transform: uppercase;
+  }
+
+  .hstat-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1rem;
+    font-weight: 700;
+  }
+
+  .hstat-val.cyan { color: var(--accent); text-shadow: var(--glow); }
+  .hstat-val.green { color: var(--accent2); text-shadow: var(--glow2); }
+  .hstat-val.orange { color: var(--accent3); }
+  .hstat-val.purple { color: var(--accent4); }
+
+  .status-badge {
+    font-family: 'Rajdhani', sans-serif;
+    font-size: 0.75rem;
+    font-weight: 600;
+    letter-spacing: 2px;
+    padding: 4px 12px;
+    border: 1px solid var(--accent2);
+    color: var(--accent2);
+    text-shadow: var(--glow2);
+    animation: pulse-badge 2s infinite;
+  }
+
+  @keyframes pulse-badge {
+    0%,100% { opacity:1; } 50% { opacity:0.6; }
+  }
+
+  /* MAIN GRID */
+  .main {
+    padding: 20px 24px;
+    display: grid;
+    grid-template-columns: 1fr 1fr 1fr;
+    grid-template-rows: auto auto auto;
+    gap: 16px;
+    max-width: 1600px;
+    margin: 0 auto;
+  }
+
+  .panel {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    padding: 16px;
+    position: relative;
+    overflow: hidden;
+  }
+
+  .panel::before {
+    content: '';
+    position: absolute;
+    top: 0; left: 0; right: 0;
+    height: 2px;
+    background: linear-gradient(90deg, transparent, var(--accent), transparent);
+    opacity: 0.6;
+  }
+
+  .panel.green-top::before { background: linear-gradient(90deg, transparent, var(--accent2), transparent); }
+  .panel.orange-top::before { background: linear-gradient(90deg, transparent, var(--accent3), transparent); }
+  .panel.purple-top::before { background: linear-gradient(90deg, transparent, var(--accent4), transparent); }
+  .panel.warn-top::before { background: linear-gradient(90deg, transparent, var(--warn), transparent); }
+
+  .panel-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.65rem;
+    font-weight: 700;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    text-transform: uppercase;
+    margin-bottom: 14px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .panel-title .dot {
+    width: 6px; height: 6px;
+    border-radius: 50%;
+    background: var(--accent);
+    box-shadow: var(--glow);
+    animation: blink 1.5s infinite;
+  }
+
+  .dot.green { background: var(--accent2); box-shadow: var(--glow2); }
+  .dot.orange { background: var(--accent3); box-shadow: 0 0 10px rgba(255,107,53,0.5); }
+  .dot.purple { background: var(--accent4); }
+
+  @keyframes blink { 0%,100%{opacity:1} 50%{opacity:0.3} }
+
+  /* SPAN CLASSES */
+  .span2 { grid-column: span 2; }
+  .span3 { grid-column: span 3; }
+
+  /* CPU GAUGE */
+  .gauge-container {
+    display: flex;
+    justify-content: center;
+    align-items: center;
+    flex-direction: column;
+    gap: 10px;
+  }
+
+  .gauge-wrap {
+    position: relative;
+    width: 140px; height: 80px;
+    overflow: hidden;
+  }
+
+  .gauge-svg { width: 140px; height: 80px; }
+
+  .gauge-val {
+    font-family: 'Orbitron', monospace;
+    font-size: 1.6rem;
+    font-weight: 900;
+    text-align: center;
+    color: var(--accent);
+    text-shadow: var(--glow);
+    line-height: 1;
+  }
+
+  .gauge-label {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    letter-spacing: 3px;
+    text-align: center;
+  }
+
+  /* PROCESS TABLE */
+  .proc-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.72rem;
+  }
+
+  .proc-table th {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 2px;
+    color: var(--text-dim);
+    text-align: left;
+    padding: 6px 8px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .proc-table td {
+    padding: 7px 8px;
+    border-bottom: 1px solid rgba(13,42,74,0.5);
+    vertical-align: middle;
+  }
+
+  .proc-table tr:hover td { background: rgba(0,212,255,0.04); }
+
+  .proc-row { transition: all 0.3s; }
+  .proc-row.new-row { animation: rowIn 0.4s ease; }
+
+  @keyframes rowIn {
+    from { opacity:0; transform: translateX(-10px); }
+    to { opacity:1; transform: translateX(0); }
+  }
+
+  .pid-badge {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.6rem;
+    padding: 2px 6px;
+    border: 1px solid;
+    display: inline-block;
+  }
+
+  .state-badge {
+    font-size: 0.58rem;
+    padding: 2px 7px;
+    border-radius: 2px;
+    letter-spacing: 1px;
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+  }
+
+  .state-running { background: rgba(0,255,157,0.15); color: var(--accent2); border: 1px solid var(--accent2); }
+  .state-waiting { background: rgba(255,184,0,0.1); color: var(--warn); border: 1px solid var(--warn); }
+  .state-blocked { background: rgba(255,45,85,0.1); color: var(--danger); border: 1px solid var(--danger); }
+  .state-ready   { background: rgba(0,212,255,0.1); color: var(--accent); border: 1px solid var(--accent); }
+  .state-swapped { background: rgba(189,0,255,0.1); color: var(--accent4); border: 1px solid var(--accent4); }
+
+  /* MINI BARS */
+  .mini-bar-wrap {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+
+  .mini-bar-track {
+    flex: 1;
+    height: 5px;
+    background: var(--panel2);
+    border-radius: 0;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .mini-bar-fill {
+    height: 100%;
+    transition: width 0.5s ease;
+    position: relative;
+  }
+
+  .mini-bar-fill::after {
+    content: '';
+    position: absolute;
+    right: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: rgba(255,255,255,0.6);
+    filter: blur(1px);
+  }
+
+  .bar-cpu { background: linear-gradient(90deg, #0080aa, var(--accent)); }
+  .bar-mem { background: linear-gradient(90deg, #00aa66, var(--accent2)); }
+  .bar-io  { background: linear-gradient(90deg, #aa4400, var(--accent3)); }
+
+  .mini-val { font-size: 0.65rem; color: var(--text-dim); min-width: 28px; text-align: right; }
+
+  /* TIMELINE CHART */
+  #cpu-canvas, #mem-canvas {
+    width: 100%;
+    height: 90px;
+    display: block;
+  }
+
+  /* MEMORY MAP */
+  .mem-grid {
+    display: grid;
+    grid-template-columns: repeat(20, 1fr);
+    gap: 2px;
+    margin-top: 4px;
+  }
+
+  .mem-cell {
+    aspect-ratio: 1;
+    border-radius: 1px;
+    transition: background 0.4s, box-shadow 0.4s;
+  }
+
+  /* ALGORITHM PANEL */
+  .algo-steps {
+    display: flex;
+    flex-direction: column;
+    gap: 8px;
+  }
+
+  .algo-step {
+    display: flex;
+    align-items: flex-start;
+    gap: 10px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    background: var(--panel2);
+    position: relative;
+    overflow: hidden;
+    font-size: 0.68rem;
+    transition: all 0.3s;
+  }
+
+  .algo-step.active {
+    border-color: var(--accent2);
+    box-shadow: inset 0 0 20px rgba(0,255,157,0.05);
+  }
+
+  .algo-step.active::before {
+    content: '';
+    position: absolute;
+    left: 0; top: 0; bottom: 0;
+    width: 3px;
+    background: var(--accent2);
+    box-shadow: var(--glow2);
+  }
+
+  .step-num {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    min-width: 20px;
+  }
+
+  .step-name {
+    color: var(--accent2);
+    font-family: 'Rajdhani', sans-serif;
+    font-weight: 600;
+    letter-spacing: 1px;
+    margin-bottom: 2px;
+  }
+
+  .step-desc { color: var(--text-dim); line-height: 1.4; }
+
+  /* EVENT LOG */
+  .event-log {
+    height: 140px;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column-reverse;
+    gap: 4px;
+    padding-right: 4px;
+  }
+
+  .event-log::-webkit-scrollbar { width: 3px; }
+  .event-log::-webkit-scrollbar-track { background: var(--panel2); }
+  .event-log::-webkit-scrollbar-thumb { background: var(--accent); }
+
+  .log-entry {
+    font-size: 0.65rem;
+    padding: 4px 8px;
+    border-left: 2px solid;
+    display: flex;
+    gap: 10px;
+    animation: logIn 0.3s ease;
+    background: var(--panel2);
+  }
+
+  @keyframes logIn {
+    from { opacity:0; transform: translateY(-5px); }
+    to { opacity:1; transform: translateY(0); }
+  }
+
+  .log-entry.info  { border-color: var(--accent); }
+  .log-entry.warn  { border-color: var(--warn); }
+  .log-entry.crit  { border-color: var(--danger); }
+  .log-entry.ok    { border-color: var(--accent2); }
+  .log-entry.alloc { border-color: var(--accent4); }
+
+  .log-time { color: var(--text-dim); min-width: 60px; }
+  .log-msg.warn-text { color: var(--warn); }
+  .log-msg.crit-text { color: var(--danger); }
+  .log-msg.ok-text   { color: var(--accent2); }
+  .log-msg.alloc-text { color: var(--accent4); }
+
+  /* CONTROLS */
+  .controls {
+    display: flex;
+    gap: 10px;
+    flex-wrap: wrap;
+    margin-bottom: 12px;
+  }
+
+  .btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.7rem;
+    letter-spacing: 1px;
+    padding: 7px 14px;
+    background: transparent;
+    cursor: pointer;
+    border: 1px solid;
+    transition: all 0.2s;
+    text-transform: uppercase;
+  }
+
+  .btn-cyan  { color: var(--accent);  border-color: var(--accent);  }
+  .btn-green { color: var(--accent2); border-color: var(--accent2); }
+  .btn-orange{ color: var(--accent3); border-color: var(--accent3); }
+  .btn-danger{ color: var(--danger);  border-color: var(--danger);  }
+  .btn-purple{ color: var(--accent4); border-color: var(--accent4); }
+
+  .btn:hover { background: rgba(255,255,255,0.05); box-shadow: 0 0 15px currentColor; }
+  .btn:active { transform: scale(0.97); }
+
+  /* PRIORITY QUEUE VISUAL */
+  .pq-row {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 5px;
+  }
+
+  .pq-label {
+    font-size: 0.6rem;
+    color: var(--text-dim);
+    min-width: 50px;
+    letter-spacing: 1px;
+  }
+
+  .pq-items {
+    display: flex;
+    gap: 4px;
+    flex-wrap: wrap;
+  }
+
+  .pq-chip {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.55rem;
+    padding: 2px 6px;
+    border: 1px solid;
+    transition: all 0.3s;
+  }
+
+  /* THROUGHPUT / METRICS */
+  .metric-row {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 7px 0;
+    border-bottom: 1px solid rgba(13,42,74,0.5);
+  }
+
+  .metric-row:last-child { border-bottom: none; }
+  .metric-name { font-size: 0.65rem; color: var(--text-dim); }
+  .metric-val  { font-family: 'Orbitron', monospace; font-size: 0.8rem; }
+
+  /* AGING INDICATOR */
+  .aging-bar {
+    height: 3px;
+    background: var(--panel2);
+    margin-top: 3px;
+    overflow: hidden;
+    border: 1px solid var(--border);
+  }
+
+  .aging-fill {
+    height: 100%;
+    background: linear-gradient(90deg, var(--warn), var(--danger));
+    transition: width 0.5s;
+  }
+
+  /* REALLOC FLASH */
+  .realloc-flash {
+    position: fixed;
+    top: 0; left: 0; right: 0; bottom: 0;
+    pointer-events: none;
+    z-index: 998;
+    animation: flashAnim 0.3s ease forwards;
+  }
+
+  @keyframes flashAnim {
+    0% { background: rgba(0,255,157,0.05); }
+    100% { background: transparent; }
+  }
+
+  /* RESPONSIVE */
+  @media(max-width: 1100px) {
+    .main { grid-template-columns: 1fr 1fr; }
+    .span3 { grid-column: span 2; }
+  }
+  @media(max-width: 700px) {
+    .main { grid-template-columns: 1fr; }
+    .span2, .span3 { grid-column: span 1; }
+    header { flex-direction: column; gap: 12px; }
+    .header-stats { flex-wrap: wrap; justify-content: center; }
+  }
+
+  /* TOOLTIP */
+  [data-tip] { position: relative; cursor: help; }
+  [data-tip]:hover::after {
+    content: attr(data-tip);
+    position: absolute;
+    bottom: 110%;
+    left: 50%;
+    transform: translateX(-50%);
+    background: var(--panel2);
+    border: 1px solid var(--border);
+    color: var(--text);
+    font-size: 0.6rem;
+    padding: 4px 8px;
+    white-space: nowrap;
+    pointer-events: none;
+    z-index: 500;
+  }
+
+  .divider {
+    width: 1px;
+    height: 30px;
+    background: var(--border);
+  }
+
+  .algo-selector {
+    display: flex;
+    gap: 6px;
+    margin-bottom: 10px;
+    flex-wrap: wrap;
+  }
+
+  .algo-btn {
+    font-family: 'Share Tech Mono', monospace;
+    font-size: 0.62rem;
+    padding: 4px 10px;
+    background: transparent;
+    border: 1px solid var(--border);
+    color: var(--text-dim);
+    cursor: pointer;
+    transition: all 0.2s;
+    letter-spacing: 1px;
+  }
+
+  .algo-btn.active {
+    border-color: var(--accent2);
+    color: var(--accent2);
+    background: rgba(0,255,157,0.07);
+    box-shadow: 0 0 10px rgba(0,255,157,0.2);
+  }
+
+  .section-title {
+    font-family: 'Orbitron', monospace;
+    font-size: 0.55rem;
+    letter-spacing: 3px;
+    color: var(--text-dim);
+    margin-bottom: 6px;
+    text-transform: uppercase;
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">ADAPT<span>OS</span> <span style="font-size:0.55rem;color:var(--text-dim);letter-spacing:1px;font-family:Rajdhani">v2.4.1</span></div>
+  <div class="header-stats">
+    <div class="hstat">
+      <div class="hstat-label">PROCESSES</div>
+      <div class="hstat-val cyan" id="h-procs">0</div>
+    </div>
+    <div class="divider"></div>
+    <div class="hstat">
+      <div class="hstat-label">CPU UTIL</div>
+      <div class="hstat-val green" id="h-cpu">0%</div>
+    </div>
+    <div class="divider"></div>
+    <div class="hstat">
+      <div class="hstat-label">MEM USED</div>
+      <div class="hstat-val orange" id="h-mem">0 MB</div>
+    </div>
+    <div class="divider"></div>
+    <div class="hstat">
+      <div class="hstat-label">THROUGHPUT</div>
+      <div class="hstat-val purple" id="h-thru">0 p/s</div>
+    </div>
+    <div class="divider"></div>
+    <div class="hstat">
+      <div class="hstat-label">BOTTLENECKS</div>
+      <div class="hstat-val" id="h-bottle" style="color:var(--accent2)">0</div>
+    </div>
+  </div>
+  <div class="status-badge" id="sys-status">● SYSTEM NOMINAL</div>
+</header>
+
+<div class="main">
+
+  <!-- CPU GAUGE -->
+  <div class="panel" style="display:flex;flex-direction:column;align-items:center;justify-content:center;gap:16px;">
+    <div class="panel-title"><div class="dot green"></div>CPU UTILIZATION</div>
+    <div class="gauge-container">
+      <div class="gauge-wrap">
+        <svg class="gauge-svg" viewBox="0 0 140 80">
+          <defs>
+            <linearGradient id="gaugeGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" style="stop-color:#00aa66"/>
+              <stop offset="50%" style="stop-color:#00d4ff"/>
+              <stop offset="100%" style="stop-color:#ff2d55"/>
+            </linearGradient>
+          </defs>
+          <!-- Track -->
+          <path d="M 15,75 A 55,55 0 0,1 125,75" stroke="#0d2a4a" stroke-width="8" fill="none" stroke-linecap="round"/>
+          <!-- Fill -->
+          <path id="gauge-arc" d="M 15,75 A 55,55 0 0,1 125,75" stroke="url(#gaugeGrad)" stroke-width="8" fill="none" stroke-linecap="round" stroke-dasharray="172" stroke-dashoffset="172"/>
+          <!-- Needle -->
+          <line id="gauge-needle" x1="70" y1="75" x2="70" y2="25" stroke="#ffffff" stroke-width="1.5" stroke-linecap="round" transform="rotate(-90 70 75)" opacity="0.7"/>
+          <circle cx="70" cy="75" r="4" fill="#0d2a4a" stroke="var(--accent)" stroke-width="1.5"/>
+          <!-- Ticks -->
+          <text x="10" y="78" fill="#4a7a9b" font-size="7" font-family="Share Tech Mono">0</text>
+          <text x="58" y="22" fill="#4a7a9b" font-size="7" font-family="Share Tech Mono">50</text>
+          <text x="120" y="78" fill="#4a7a9b" font-size="7" font-family="Share Tech Mono">100</text>
+        </svg>
+      </div>
+      <div class="gauge-val" id="cpu-gauge-val">0%</div>
+      <div class="gauge-label">PROCESSOR LOAD</div>
+    </div>
+    <div style="width:100%">
+      <div class="section-title">CORE DISTRIBUTION</div>
+      <div id="core-bars"></div>
+    </div>
+  </div>
+
+  <!-- MEMORY GAUGE -->
+  <div class="panel green-top" style="display:flex;flex-direction:column;justify-content:center;gap:12px;">
+    <div class="panel-title"><div class="dot orange"></div>MEMORY MAP</div>
+    <div style="display:flex;justify-content:space-between;align-items:center">
+      <div>
+        <div class="section-title">PHYSICAL MEMORY — 8 GB</div>
+        <div class="mem-grid" id="mem-map"></div>
+      </div>
+    </div>
+    <div style="margin-top:4px">
+      <div style="display:flex;gap:12px;font-size:0.6rem;flex-wrap:wrap">
+        <span style="color:var(--accent2)">■ KERNEL</span>
+        <span style="color:var(--accent)">■ USER PROC</span>
+        <span style="color:var(--accent3)">■ SHARED</span>
+        <span style="color:var(--accent4)">■ SWAPPED</span>
+        <span style="color:var(--border)">■ FREE</span>
+      </div>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name">USED</span>
+      <span class="metric-val" id="mem-used-val" style="color:var(--accent)">0 MB</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name">SWAP USED</span>
+      <span class="metric-val" id="swap-val" style="color:var(--accent4)">0 MB</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name">PAGE FAULTS</span>
+      <span class="metric-val" id="page-faults" style="color:var(--warn)">0</span>
+    </div>
+  </div>
+
+  <!-- METRICS -->
+  <div class="panel orange-top">
+    <div class="panel-title"><div class="dot orange"></div>PERFORMANCE METRICS</div>
+    <div class="metric-row">
+      <span class="metric-name" data-tip="Processes completed per second">THROUGHPUT</span>
+      <span class="metric-val" id="m-throughput" style="color:var(--accent2)">0.00 p/s</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name" data-tip="Avg time process waits in queue">AVG WAIT TIME</span>
+      <span class="metric-val" id="m-wait" style="color:var(--accent)">0 ms</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name" data-tip="Total time from submit to complete">AVG TURNAROUND</span>
+      <span class="metric-val" id="m-turn" style="color:var(--accent3)">0 ms</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name" data-tip="Context switches per second">CTX SWITCHES/s</span>
+      <span class="metric-val" id="m-ctx" style="color:var(--accent4)">0</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name" data-tip="Number of prevented resource conflicts">BOTTLENECKS AVOIDED</span>
+      <span class="metric-val" id="m-bottle" style="color:var(--warn)">0</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name" data-tip="CPU time doing actual work vs overhead">CPU EFFICIENCY</span>
+      <span class="metric-val" id="m-eff" style="color:var(--accent2)">—</span>
+    </div>
+    <div class="metric-row">
+      <span class="metric-name">PROCESSES COMPLETED</span>
+      <span class="metric-val" id="m-done" style="color:var(--text)">0</span>
+    </div>
+  </div>
+
+  <!-- CPU TIMELINE -->
+  <div class="panel span2">
+    <div class="panel-title"><div class="dot"></div>CPU + I/O UTILIZATION HISTORY</div>
+    <canvas id="cpu-canvas" height="90"></canvas>
+    <div style="display:flex;gap:16px;margin-top:6px;font-size:0.6rem">
+      <span style="color:var(--accent)">— CPU%</span>
+      <span style="color:var(--accent2)">— I/O%</span>
+      <span style="color:var(--accent3)">— BOTTLENECK THRESHOLD</span>
+    </div>
+  </div>
+
+  <!-- ALGORITHM PANEL -->
+  <div class="panel green-top">
+    <div class="panel-title"><div class="dot green"></div>ADAPTIVE ALGORITHM</div>
+    <div class="algo-selector" id="algo-select">
+      <button class="algo-btn active" onclick="setAlgo('adaptive')">ADAPTIVE</button>
+      <button class="algo-btn" onclick="setAlgo('rr')">ROUND-ROBIN</button>
+      <button class="algo-btn" onclick="setAlgo('priority')">PRIORITY</button>
+      <button class="algo-btn" onclick="setAlgo('sjf')">SJF</button>
+    </div>
+    <div class="algo-steps" id="algo-steps">
+      <div class="algo-step" id="step-monitor">
+        <div class="step-num">01</div>
+        <div><div class="step-name">MONITOR</div><div class="step-desc">Continuously sample CPU, memory & I/O at 100ms intervals</div></div>
+      </div>
+      <div class="algo-step" id="step-detect">
+        <div class="step-num">02</div>
+        <div><div class="step-name">DETECT</div><div class="step-desc">Flag bottleneck when CPU >85% or MEM >90% for 3 consecutive ticks</div></div>
+      </div>
+      <div class="algo-step" id="step-score">
+        <div class="step-num">03</div>
+        <div><div class="step-name">SCORE</div><div class="step-desc">Calculate priority score = base_prio + age_factor − burst_penalty</div></div>
+      </div>
+      <div class="algo-step" id="step-realloc">
+        <div class="step-num">04</div>
+        <div><div class="step-name">REALLOCATE</div><div class="step-desc">Throttle low-score processes, boost starving ones, swap idle to disk</div></div>
+      </div>
+      <div class="algo-step" id="step-age">
+        <div class="step-num">05</div>
+        <div><div class="step-name">AGING</div><div class="step-desc">Increment age counter every tick to prevent starvation of low-priority jobs</div></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- PROCESS TABLE -->
+  <div class="panel span3">
+    <div class="panel-title"><div class="dot"></div>PROCESS CONTROL BLOCK TABLE</div>
+    <div class="controls">
+      <button class="btn btn-green" onclick="spawnProcess('system')">+ SPAWN SYSTEM</button>
+      <button class="btn btn-cyan" onclick="spawnProcess('user')">+ SPAWN USER</button>
+      <button class="btn btn-orange" onclick="spawnProcess('io')">+ SPAWN I/O BOUND</button>
+      <button class="btn btn-purple" onclick="spawnProcess('realtime')">+ SPAWN REALTIME</button>
+      <button class="btn btn-danger" onclick="simulateBottleneck()">⚠ SIMULATE BOTTLENECK</button>
+      <button class="btn btn-cyan" onclick="triggerGC()">GC COLLECT</button>
+      <button class="btn btn-danger" onclick="killRandom()">✕ KILL RANDOM</button>
+    </div>
+    <div style="overflow-x:auto">
+      <table class="proc-table">
+        <thead>
+          <tr>
+            <th>PID</th>
+            <th>NAME</th>
+            <th>TYPE</th>
+            <th>STATE</th>
+            <th>PRIORITY</th>
+            <th>CPU %</th>
+            <th>MEMORY</th>
+            <th>I/O %</th>
+            <th>AGE</th>
+            <th>BURST LEFT</th>
+            <th>ACTION</th>
+          </tr>
+        </thead>
+        <tbody id="proc-tbody"></tbody>
+      </table>
+    </div>
+  </div>
+
+  <!-- PRIORITY QUEUES -->
+  <div class="panel purple-top">
+    <div class="panel-title"><div class="dot purple"></div>MULTILEVEL PRIORITY QUEUES</div>
+    <div id="pq-container"></div>
+  </div>
+
+  <!-- MEMORY TIMELINE -->
+  <div class="panel">
+    <div class="panel-title"><div class="dot orange"></div>MEMORY USAGE HISTORY</div>
+    <canvas id="mem-canvas" height="90"></canvas>
+    <div style="display:flex;gap:16px;margin-top:6px;font-size:0.6rem">
+      <span style="color:var(--accent2)">— RAM USED</span>
+      <span style="color:var(--accent4)">— SWAP USED</span>
+    </div>
+  </div>
+
+  <!-- EVENT LOG -->
+  <div class="panel warn-top">
+    <div class="panel-title"><div class="dot" style="background:var(--warn);box-shadow:0 0 10px rgba(255,184,0,0.5)"></div>SYSTEM EVENT LOG</div>
+    <div class="event-log" id="event-log"></div>
+  </div>
+
+</div>
+
+<script>
+// ============================================================
+//  ADAPTIVE RESOURCE ALLOCATION ENGINE
+// ============================================================
+
+let pidCounter = 1000;
+let tickCount = 0;
+let completedCount = 0;
+let bottleneckCount = 0;
+let ctxSwitches = 0;
+let pageFaults = 0;
+let totalWaitTime = 0;
+let totalTurnaround = 0;
+let currentAlgo = 'adaptive';
+let bottleneckStreak = 0;
+let isBottleneckActive = false;
+let recentFlash = false;
+
+const PROCESS_NAMES = [
+  'chrome.exe','node.js','python3','mysqld','nginx','ffmpeg','gcc','java',
+  'dockerd','redis','postgres','sshd','systemd','bash','vim','gcc','vscode',
+  'webpack','cargo','rustc','go build','npm','kubectl','terraform'
+];
+
+const PROCESS_TYPES = ['system','user','io','realtime'];
+
+const TYPE_COLORS = {
+  system:   '#00d4ff',
+  user:     '#00ff9d',
+  io:       '#ff6b35',
+  realtime: '#bd00ff'
+};
+
+let processes = [];
+
+// CPU & Memory history
+const HIST_LEN = 80;
+let cpuHistory = new Array(HIST_LEN).fill(0);
+let ioHistory  = new Array(HIST_LEN).fill(0);
+let memHistory = new Array(HIST_LEN).fill(0);
+let swpHistory = new Array(HIST_LEN).fill(0);
+
+// Core counts
+const NUM_CORES = 4;
+let coreLoads = new Array(NUM_CORES).fill(0);
+
+// ---- SPAWN ----
+function spawnProcess(type, silent=false) {
+  const name = PROCESS_NAMES[Math.floor(Math.random()*PROCESS_NAMES.length)];
+  const pid  = pidCounter++;
+  const prio = type==='realtime' ? 1 : type==='system' ? 2+Math.floor(Math.random()*3) : 5+Math.floor(Math.random()*10);
+  const burst = 2000 + Math.random()*8000; // ms
+  const memMB  = type==='realtime' ? 50+Math.random()*100 : type==='io' ? 200+Math.random()*600 : 100+Math.random()*400;
+
+  const proc = {
+    pid, name, type, state:'ready',
+    priority: prio, originalPriority: prio,
+    cpu: 0, memory: Math.round(memMB), io: 0,
+    age: 0, burstLeft: Math.round(burst),
+    burstTotal: Math.round(burst),
+    spawnTime: tickCount,
+    core: Math.floor(Math.random()*NUM_CORES),
+    swapped: false,
+    ioWait: 0,
+    lastStateChange: tickCount
+  };
+
+  processes.push(proc);
+
+  if (!silent) {
+    addLog(`PID ${pid} spawned: ${name} [${type.toUpperCase()}] — ${proc.memory}MB`, 'ok', 'ok-text');
+    flashRealloc();
+  }
+  renderProcessTable();
+  return proc;
+}
+
+// ---- KILL ----
+function killProcess(pid) {
+  const idx = processes.findIndex(p=>p.pid===pid);
+  if (idx===-1) return;
+  const p = processes[idx];
+  totalTurnaround += tickCount - p.spawnTime;
+  completedCount++;
+  processes.splice(idx, 1);
+  addLog(`PID ${pid} (${p.name}) terminated — ${completedCount} jobs done`, 'info', '');
+  renderProcessTable();
+}
+
+function killRandom() {
+  const killable = processes.filter(p=>p.type!=='realtime');
+  if (!killable.length) return;
+  const p = killable[Math.floor(Math.random()*killable.length)];
+  killProcess(p.pid);
+}
+
+// ---- BOTTLENECK SIMULATION ----
+function simulateBottleneck() {
+  addLog('⚠ MANUAL BOTTLENECK TRIGGERED — CPU spike incoming', 'crit', 'crit-text');
+  processes.forEach(p=>{
+    if(p.type!=='realtime') {
+      p.cpu = Math.min(100, p.cpu + 30 + Math.random()*30);
+    }
+  });
+  bottleneckCount++;
+  isBottleneckActive = true;
+  setTimeout(()=>{ isBottleneckActive = false; }, 4000);
+}
+
+// ---- GC ----
+function triggerGC() {
+  addLog('GC: Memory compaction initiated — sweeping idle pages', 'alloc', 'alloc-text');
+  processes.filter(p=>p.state==='waiting'||p.swapped).forEach(p=>{
+    p.memory = Math.max(50, Math.round(p.memory * 0.75));
+    pageFaults++;
+  });
+}
+
+// ---- ADAPTIVE ALGORITHM ----
+function adaptiveAllocate() {
+  const totalCPU = getTotalCPU();
+  const totalMem = getTotalMem();
+  const memCapMB = 8192;
+
+  // Detect bottleneck
+  if (totalCPU > 85 || totalMem/memCapMB > 0.90) {
+    bottleneckStreak++;
+    if (bottleneckStreak >= 3 && !isBottleneckActive) {
+      bottleneckCount++;
+      addLog(`BOTTLENECK DETECTED — CPU:${totalCPU.toFixed(0)}% MEM:${totalMem}MB — Reallocating`, 'crit', 'crit-text');
+      highlightStep('step-detect');
+      triggerAdaptiveRealloc();
+    }
+  } else {
+    bottleneckStreak = 0;
+  }
+
+  // Aging — prevent starvation
+  processes.forEach(p=>{
+    if (p.state==='ready' || p.state==='waiting') {
+      p.age++;
+      if (p.age > 0 && p.age % 50 === 0) {
+        const oldPrio = p.priority;
+        p.priority = Math.max(1, p.priority - 1);
+        if (p.priority < oldPrio) {
+          addLog(`AGE BOOST: PID ${p.pid} (${p.name}) prio ${oldPrio}→${p.priority}`, 'alloc', 'alloc-text');
+          highlightStep('step-age');
+        }
+      }
+    }
+  });
+
+  highlightStep('step-monitor');
+}
+
+function triggerAdaptiveRealloc() {
+  highlightStep('step-realloc');
+  flashRealloc();
+
+  // Throttle low-priority processes
+  const sorted = [...processes].sort((a,b)=>b.priority - a.priority);
+  sorted.slice(0, Math.ceil(sorted.length*0.3)).forEach(p=>{
+    if (p.type!=='realtime') {
+      p.cpu = Math.max(0, p.cpu * 0.5);
+      if (p.state==='running') p.state = 'waiting';
+      addLog(`THROTTLE: PID ${p.pid} CPU halved (prio=${p.priority})`, 'warn', 'warn-text');
+    }
+  });
+
+  // Swap out high-memory idle processes
+  processes
+    .filter(p=>p.state==='waiting' && p.memory>300 && !p.swapped)
+    .slice(0,2)
+    .forEach(p=>{
+      p.swapped = true;
+      p.state = 'swapped';
+      addLog(`SWAP OUT: PID ${p.pid} (${p.name}) — ${p.memory}MB → disk`, 'alloc', 'alloc-text');
+      pageFaults++;
+    });
+}
+
+// ---- SIMULATION TICK ----
+function tick() {
+  tickCount++;
+  ctxSwitches += Math.floor(Math.random()*3);
+
+  if (!processes.length) {
+    for(let i=0;i<4;i++) spawnProcess(PROCESS_TYPES[i%4], true);
+  }
+
+  // Update process states
+  processes.forEach(p=>{
+    // Natural state transitions
+    const r = Math.random();
+
+    if (p.state==='ready') {
+      if (r < 0.4) { p.state='running'; p.lastStateChange=tickCount; }
+    } else if (p.state==='running') {
+      if (isBottleneckActive && p.type!=='realtime') {
+        p.cpu = Math.min(100, p.cpu + 10*Math.random());
+      } else {
+        p.cpu = Math.max(0, Math.min(100,
+          p.cpu + (Math.random()-0.45)*15 + (p.type==='realtime'?5:0)
+        ));
+      }
+      p.io = p.type==='io' ? Math.min(100, 20+Math.random()*60) : Math.max(0, Math.random()*20);
+      p.burstLeft = Math.max(0, p.burstLeft - 100);
+      p.memory = Math.max(30, p.memory + (Math.random()-0.5)*20);
+
+      if (r < 0.05) { p.state='blocked'; p.ioWait=5+Math.floor(Math.random()*15); }
+      else if (r < 0.1) { p.state='waiting'; }
+
+      // Process completion
+      if (p.burstLeft <= 0) { killProcess(p.pid); return; }
+
+    } else if (p.state==='blocked') {
+      p.ioWait = Math.max(0, p.ioWait-1);
+      if (p.ioWait <= 0) { p.state='ready'; }
+      p.cpu = 0;
+    } else if (p.state==='waiting') {
+      if (r < 0.3) { p.state='ready'; }
+      p.cpu = Math.max(0, p.cpu*0.8);
+    } else if (p.state==='swapped') {
+      if (r < 0.1) { p.swapped=false; p.state='ready'; addLog(`SWAP IN: PID ${p.pid} restored from disk`, 'alloc','alloc-text'); }
+    }
+
+    p.age = (p.state==='ready'||p.state==='waiting') ? p.age+1 : 0;
+    if (p.state==='waiting') totalWaitTime++;
+  });
+
+  // Spawn/kill based on load
+  if (processes.length < 3) spawnProcess(PROCESS_TYPES[Math.floor(Math.random()*4)], true);
+  if (processes.length > 14 && Math.random()<0.1) killRandom();
+  if (processes.length < 8 && Math.random()<0.15) spawnProcess(PROCESS_TYPES[Math.floor(Math.random()*4)], true);
+
+  // Core loads
+  for(let c=0;c<NUM_CORES;c++) {
+    const myProcs = processes.filter(p=>p.core===c&&p.state==='running');
+    coreLoads[c] = myProcs.length
+      ? Math.min(100, myProcs.reduce((s,p)=>s+p.cpu,0)/myProcs.length + Math.random()*10)
+      : Math.max(0, coreLoads[c]*0.7 - Math.random()*5);
+  }
+
+  // Run adaptive algorithm
+  adaptiveAllocate();
+
+  // Update histories
+  const cpu = getTotalCPU();
+  const mem = getTotalMem();
+  const io  = getTotalIO();
+  const swp = getSwapUsed();
+
+  cpuHistory.push(cpu);  cpuHistory.shift();
+  ioHistory.push(io);    ioHistory.shift();
+  memHistory.push(mem);  memHistory.shift();
+  swpHistory.push(swp);  swpHistory.shift();
+
+  // Update DOM
+  updateHeader(cpu, mem);
+  renderProcessTable();
+  renderGauge(cpu);
+  renderCoreBar();
+  renderMemMap(mem);
+  drawCPUChart();
+  drawMemChart();
+  updateMetrics(cpu, mem);
+  renderPriorityQueues();
+}
+
+// ---- HELPERS ----
+function getTotalCPU() {
+  if (!processes.length) return 0;
+  const running = processes.filter(p=>p.state==='running');
+  if (!running.length) return 0;
+  return Math.min(100, running.reduce((s,p)=>s+p.cpu,0)/Math.max(NUM_CORES,running.length));
+}
+
+function getTotalMem() {
+  return Math.round(processes.reduce((s,p)=>s+p.memory,0));
+}
+
+function getTotalIO() {
+  if (!processes.length) return 0;
+  return Math.min(100, processes.reduce((s,p)=>s+p.io,0)/processes.length);
+}
+
+function getSwapUsed() {
+  return processes.filter(p=>p.swapped).reduce((s,p)=>s+p.memory,0);
+}
+
+// ---- RENDER ----
+function renderProcessTable() {
+  const tbody = document.getElementById('proc-tbody');
+  if (!tbody) return;
+
+  // Sort by priority
+  let sorted = [...processes];
+  if (currentAlgo==='priority' || currentAlgo==='adaptive') sorted.sort((a,b)=>a.priority-b.priority);
+  else if (currentAlgo==='sjf') sorted.sort((a,b)=>a.burstLeft-b.burstLeft);
+
+  tbody.innerHTML = sorted.map(p=>{
+    const pct = Math.round((1-p.burstLeft/p.burstTotal)*100);
+    const stateClass = {
+      running:'state-running', waiting:'state-waiting', blocked:'state-blocked',
+      ready:'state-ready', swapped:'state-swapped'
+    }[p.state] || 'state-ready';
+
+    const c = TYPE_COLORS[p.type];
+    const agePct = Math.min(100, (p.age/200)*100);
+
+    return `<tr class="proc-row">
+      <td><span class="pid-badge" style="color:${c};border-color:${c}">${p.pid}</span></td>
+      <td style="color:var(--text);font-size:0.7rem">${p.name}</td>
+      <td style="color:${c};font-size:0.62rem;letter-spacing:1px">${p.type.toUpperCase()}</td>
+      <td><span class="state-badge ${stateClass}">${p.state.toUpperCase()}</span></td>
+      <td>
+        <span style="color:${p.priority<=2?'var(--danger)':p.priority<=4?'var(--warn)':'var(--text-dim)'};font-family:Orbitron,monospace;font-size:0.7rem">${p.priority}</span>
+        <div class="aging-bar"><div class="aging-fill" style="width:${agePct}%"></div></div>
+      </td>
+      <td>
+        <div class="mini-bar-wrap">
+          <div class="mini-bar-track"><div class="mini-bar-fill bar-cpu" style="width:${p.cpu.toFixed(0)}%"></div></div>
+          <div class="mini-val">${p.cpu.toFixed(0)}%</div>
+        </div>
+      </td>
+      <td>
+        <div class="mini-bar-wrap">
+          <div class="mini-bar-track"><div class="mini-bar-fill bar-mem" style="width:${Math.min(100,p.memory/81.92).toFixed(0)}%"></div></div>
+          <div class="mini-val">${p.memory}M</div>
+        </div>
+      </td>
+      <td>
+        <div class="mini-bar-wrap">
+          <div class="mini-bar-track"><div class="mini-bar-fill bar-io" style="width:${p.io.toFixed(0)}%"></div></div>
+          <div class="mini-val">${p.io.toFixed(0)}%</div>
+        </div>
+      </td>
+      <td style="color:var(--text-dim);font-size:0.65rem">${p.age}</td>
+      <td>
+        <div class="mini-bar-wrap">
+          <div class="mini-bar-track"><div class="mini-bar-fill" style="width:${pct}%;background:linear-gradient(90deg,#446688,var(--accent))"></div></div>
+          <div class="mini-val">${pct}%</div>
+        </div>
+      </td>
+      <td>
+        <button class="btn btn-danger" style="padding:3px 8px;font-size:0.6rem" onclick="killProcess(${p.pid})">KILL</button>
+      </td>
+    </tr>`;
+  }).join('');
+}
+
+function renderGauge(cpu) {
+  const arc = document.getElementById('gauge-arc');
+  const needle = document.getElementById('gauge-needle');
+  const val = document.getElementById('cpu-gauge-val');
+  if (!arc) return;
+
+  const dashLen = 172;
+  const offset = dashLen * (1 - cpu/100);
+  arc.setAttribute('stroke-dashoffset', offset);
+
+  const angle = -90 + (cpu/100)*180;
+  needle.setAttribute('transform', `rotate(${angle} 70 75)`);
+
+  val.textContent = cpu.toFixed(0)+'%';
+  val.style.color = cpu>85?'var(--danger)':cpu>65?'var(--warn)':'var(--accent)';
+
+  const glowColor = cpu>85?'rgba(255,45,85,0.5)':cpu>65?'rgba(255,184,0,0.3)':'rgba(0,212,255,0.3)';
+  val.style.textShadow = `0 0 20px ${glowColor}`;
+}
+
+function renderCoreBar() {
+  const el = document.getElementById('core-bars');
+  if (!el) return;
+  el.innerHTML = coreLoads.map((load,i)=>`
+    <div style="margin-bottom:5px">
+      <div style="display:flex;justify-content:space-between;font-size:0.58rem;color:var(--text-dim);margin-bottom:2px">
+        <span>CORE ${i}</span><span>${load.toFixed(0)}%</span>
+      </div>
+      <div class="mini-bar-track" style="height:6px">
+        <div class="mini-bar-fill bar-cpu" style="width:${load.toFixed(0)}%;background:${load>85?'var(--danger)':load>65?'var(--warn)':'linear-gradient(90deg,#0080aa,var(--accent))'}"></div>
+      </div>
+    </div>
+  `).join('');
+}
+
+function renderMemMap(memUsedMB) {
+  const el = document.getElementById('mem-map');
+  if (!el) return;
+  const totalCells = 80; // 80 cells = 8GB, each cell = 100MB
+  const usedCells  = Math.round(memUsedMB/102.4);
+  const swapCells  = Math.round(getSwapUsed()/102.4);
+  const kernelCells= 4; // ~400MB kernel
+
+  el.innerHTML = Array.from({length:totalCells},(_,i)=>{
+    let color, glow='none';
+    if (i < kernelCells) { color='var(--accent2)'; }
+    else if (i < kernelCells+swapCells) { color='var(--accent4)'; glow='0 0 6px var(--accent4)'; }
+    else if (i < kernelCells+usedCells) {
+      // Color by process type
+      const procIdx = i % processes.length;
+      const p = processes[procIdx];
+      color = p ? TYPE_COLORS[p.type] : 'var(--accent)';
+      glow = `0 0 4px ${color}`;
+    }
+    else { color = 'var(--border)'; }
+    return `<div class="mem-cell" style="background:${color};box-shadow:${glow}"></div>`;
+  }).join('');
+}
+
+function drawCPUChart() {
+  const canvas = document.getElementById('cpu-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth; const H = 90;
+  canvas.width = W; canvas.height = H;
+
+  ctx.clearRect(0,0,W,H);
+
+  // Grid lines
+  ctx.strokeStyle = 'rgba(13,42,74,0.8)';
+  ctx.lineWidth = 0.5;
+  [25,50,75].forEach(y=>{
+    const py = H*(1-y/100);
+    ctx.beginPath(); ctx.moveTo(0,py); ctx.lineTo(W,py); ctx.stroke();
+    ctx.fillStyle = 'rgba(74,122,155,0.5)';
+    ctx.font = '7px Share Tech Mono';
+    ctx.fillText(y+'%',2,py-2);
+  });
+
+  // 85% threshold
+  ctx.strokeStyle = 'rgba(255,107,53,0.5)';
+  ctx.setLineDash([4,4]);
+  const ty = H*(1-85/100);
+  ctx.beginPath(); ctx.moveTo(0,ty); ctx.lineTo(W,ty); ctx.stroke();
+  ctx.setLineDash([]);
+
+  function drawLine(data, color, fill=false) {
+    if (!data.length) return;
+    ctx.beginPath();
+    data.forEach((v,i)=>{
+      const x = (i/(HIST_LEN-1))*W;
+      const y = H*(1-v/100);
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });
+    if (fill) {
+      ctx.lineTo(W,H); ctx.lineTo(0,H); ctx.closePath();
+      ctx.fillStyle = color.replace(')',',0.08)').replace('rgb','rgba');
+      ctx.fill();
+    }
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    data.forEach((v,i)=>{
+      const x=(i/(HIST_LEN-1))*W, y=H*(1-v/100);
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+
+  drawLine(cpuHistory, '#00d4ff', true);
+  drawLine(ioHistory, '#00ff9d');
+}
+
+function drawMemChart() {
+  const canvas = document.getElementById('mem-canvas');
+  if (!canvas) return;
+  const ctx = canvas.getContext('2d');
+  const W = canvas.offsetWidth; const H = 90;
+  canvas.width = W; canvas.height = H;
+  ctx.clearRect(0,0,W,H);
+
+  const maxMem = 8192;
+  ctx.strokeStyle='rgba(13,42,74,0.8)'; ctx.lineWidth=0.5;
+  [25,50,75].forEach(y=>{
+    const py=H*(1-y/100);
+    ctx.beginPath();ctx.moveTo(0,py);ctx.lineTo(W,py);ctx.stroke();
+  });
+
+  function drawLine(data, color, maxV) {
+    ctx.strokeStyle=color; ctx.lineWidth=1.5;
+    ctx.beginPath();
+    data.forEach((v,i)=>{
+      const x=(i/(HIST_LEN-1))*W, y=H*(1-v/maxV);
+      i===0?ctx.moveTo(x,y):ctx.lineTo(x,y);
+    });
+    ctx.stroke();
+  }
+  drawLine(memHistory,'#00ff9d', maxMem);
+  drawLine(swpHistory,'#bd00ff', maxMem);
+}
+
+function updateHeader(cpu, mem) {
+  document.getElementById('h-procs').textContent = processes.length;
+  document.getElementById('h-cpu').textContent   = cpu.toFixed(0)+'%';
+  document.getElementById('h-mem').textContent   = mem+' MB';
+  document.getElementById('h-thru').textContent  = (completedCount/(tickCount||1)*10).toFixed(1)+' p/s';
+  document.getElementById('h-bottle').textContent= bottleneckCount;
+
+  const badge = document.getElementById('sys-status');
+  if (cpu > 85 || mem > 7000) {
+    badge.textContent = '● CRITICAL';
+    badge.style.color = 'var(--danger)';
+    badge.style.borderColor = 'var(--danger)';
+  } else if (cpu > 65 || mem > 5000) {
+    badge.textContent = '⚠ HIGH LOAD';
+    badge.style.color = 'var(--warn)';
+    badge.style.borderColor = 'var(--warn)';
+  } else {
+    badge.textContent = '● SYSTEM NOMINAL';
+    badge.style.color = 'var(--accent2)';
+    badge.style.borderColor = 'var(--accent2)';
+  }
+}
+
+function updateMetrics(cpu, mem) {
+  document.getElementById('m-throughput').textContent = (completedCount/(tickCount||1)*10).toFixed(2)+' p/s';
+  document.getElementById('m-wait').textContent = (totalWaitTime*100/Math.max(1,processes.length)).toFixed(0)+' ms';
+  document.getElementById('m-turn').textContent = completedCount ? (totalTurnaround*100/completedCount).toFixed(0)+' ms' : '—';
+  document.getElementById('m-ctx').textContent  = (ctxSwitches/Math.max(1,tickCount/10)).toFixed(0);
+  document.getElementById('m-bottle').textContent = bottleneckCount;
+  document.getElementById('m-eff').textContent  = cpu ? (100-cpu*0.1).toFixed(1)+'%' : '—';
+  document.getElementById('m-done').textContent = completedCount;
+
+  document.getElementById('mem-used-val').textContent = mem+' MB';
+  document.getElementById('swap-val').textContent  = getSwapUsed()+' MB';
+  document.getElementById('page-faults').textContent = pageFaults;
+
+  document.getElementById('h-bottle').textContent = bottleneckCount;
+  document.getElementById('h-bottle').style.color = bottleneckCount>5?'var(--danger)':bottleneckCount>2?'var(--warn)':'var(--accent2)';
+}
+
+function renderPriorityQueues() {
+  const el = document.getElementById('pq-container');
+  if (!el) return;
+
+  const levels = [
+    { label:'REALTIME', prioMax:1, color:'var(--danger)' },
+    { label:'HIGH',     prioMax:3, color:'var(--warn)' },
+    { label:'NORMAL',   prioMax:7, color:'var(--accent)' },
+    { label:'LOW',      prioMax:99,color:'var(--text-dim)' }
+  ];
+
+  let prevMax = 0;
+  el.innerHTML = levels.map(lvl=>{
+    const procs = processes.filter(p=>p.priority>prevMax && p.priority<=lvl.prioMax);
+    const chips = procs.slice(0,8).map(p=>`
+      <div class="pq-chip" style="color:${lvl.color};border-color:${lvl.color}" title="${p.name}">
+        ${p.pid}
+      </div>`).join('')
+      + (procs.length>8?`<div class="pq-chip" style="color:var(--text-dim);border-color:var(--border)">+${procs.length-8}</div>`:'');
+    prevMax = lvl.prioMax;
+    return `
+      <div class="pq-row">
+        <div class="pq-label" style="color:${lvl.color}">${lvl.label}</div>
+        <div class="pq-items">${chips || '<span style="color:var(--border);font-size:0.6rem">EMPTY</span>'}</div>
+      </div>`;
+  }).join('');
+}
+
+// ---- ALGO SELECTOR ----
+function setAlgo(algo) {
+  currentAlgo = algo;
+  document.querySelectorAll('.algo-btn').forEach(b=>{
+    b.classList.toggle('active', b.onclick?.toString().includes(`'${algo}'`));
+  });
+  addLog(`Algorithm switched to: ${algo.toUpperCase()}`, 'info', '');
+}
+
+// ---- UI HELPERS ----
+function addLog(msg, type, cls) {
+  const el = document.getElementById('event-log');
+  if (!el) return;
+  const entry = document.createElement('div');
+  entry.className = `log-entry ${type}`;
+  const now = new Date();
+  const ts = now.toTimeString().slice(0,8);
+  entry.innerHTML = `<span class="log-time">${ts}</span><span class="log-msg ${cls}">${msg}</span>`;
+  el.prepend(entry);
+  // Trim log
+  while (el.children.length > 80) el.removeChild(el.lastChild);
+}
+
+function highlightStep(stepId) {
+  document.querySelectorAll('.algo-step').forEach(s=>s.classList.remove('active'));
+  const el = document.getElementById(stepId);
+  if (el) {
+    el.classList.add('active');
+    setTimeout(()=>el.classList.remove('active'), 600);
+  }
+}
+
+function flashRealloc() {
+  if (recentFlash) return;
+  recentFlash = true;
+  const div = document.createElement('div');
+  div.className = 'realloc-flash';
+  document.body.appendChild(div);
+  setTimeout(()=>{ div.remove(); recentFlash=false; }, 300);
+}
+
+// ---- INIT ----
+addLog('AdaptOS kernel initialized', 'ok', 'ok-text');
+addLog('Adaptive scheduler loaded — monitoring 4 cores', 'info', '');
+addLog('Memory management unit ready — 8GB RAM detected', 'alloc', 'alloc-text');
+
+for (let i=0;i<6;i++) spawnProcess(PROCESS_TYPES[i%4], i>0);
+
+// Render mem map cells initially
+const mm = document.getElementById('mem-map');
+if (mm) mm.innerHTML = Array.from({length:80},()=>`<div class="mem-cell" style="background:var(--border)"></div>`).join('');
+
+setInterval(tick, 500);
+</script>
+</body>
+</html>
